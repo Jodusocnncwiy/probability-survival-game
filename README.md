@@ -7,7 +7,7 @@
 這是一款專為**大學管理學院學生（如企管、資管系）**設計的互動式統計學教材。
 將生硬的「機率分配」數學公式，轉化為超商營運中真實面臨的「備貨、排班、防損」等商業決策。透過新粗野主義 (Neo-Brutalism) 的潮流視覺與遊戲化機制，讓學生從「模擬虧損」的痛感中，深刻體悟統計學的實務價值。
 
-👉 **[點此遊玩線上版 https://jodusocnncwiy.github.io/probability-survival-game/](#)**
+👉 **[點此遊玩線上版](https://jodusocnncwiy.github.io/probability-survival-game/)**
 
 ## ✨ 核心特色 (Features)
 
@@ -36,7 +36,6 @@
 
 1. 將本專案 Clone 到本地端或直接下載壓縮檔。
 2. 直接點擊開啟 `index.html`，即可在任何現代瀏覽器（Chrome, Edge, Safari, Firefox）中流暢運行。
-3. 部署推薦：直接開啟 GitHub 倉庫的 **GitHub Pages** 功能，將根目錄設為發布來源，即可獲得免費的線上遊玩網址！
 
 ## 💡 教學應用建議 (For Educators)
 
