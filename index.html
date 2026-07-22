@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>超商店長機率生存戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #CCFFFF; /* 亮麗的水藍底色 */
+            color: #18181b;
+        }
+
+        /* 新粗野主義 (Neo-Brutalism) 核心樣式 */
+        .neo-box {
+            border: 4px solid #000;
+            box-shadow: 8px 8px 0px #000;
+            transition: all 0.2s ease-in-out;
+        }
+        
+        .neo-button {
+            border: 4px solid #000;
+            box-shadow: 6px 6px 0px #000;
+            font-weight: 900;
+            transition: all 0.1s ease-in-out;
+            text-transform: uppercase;
+        }
+        
+        .neo-button:hover {
+            transform: translate(2px, 2px);
+            box-shadow: 4px 4px 0px #000;
+        }
+        
+        .neo-button:active {
+            transform: translate(6px, 6px);
+            box-shadow: 0px 0px 0px #000;
+        }
+
+        .fade-enter-active, .fade-leave-active {
+            transition: opacity 0.3s ease;
+        }
+        .fade-enter-from, .fade-leave-to {
+            opacity: 0;
+        }
+
+        /* 震動動畫 (受傷或錯誤時觸發) */
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        
+        /* 列印專用樣式 - 解除高度限制以支援多頁列印 */
+        @media print {
+            body, html { 
+                background: white; 
+                height: auto !important; 
+                overflow: visible !important; 
+                margin: 0; 
+                padding: 0; 
+            }
+            body * { visibility: hidden; }
+            .fixed { position: static !important; }
+            #printable-report, #printable-report * { visibility: visible; }
+            #printable-report { 
+                position: absolute; 
+                left: 0; 
+                top: 0; 
+                width: 100%; 
+                border: none; 
+                box-shadow: none; 
+                margin: 0; 
+                padding: 0; 
+                height: auto !important; 
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen relative" id="app" :class="{ 'shake': isShaking }">
+    <div class="max-w-4xl mx-auto p-4 md:p-8 relative">
+
+        <transition name="fade" mode="out-in">
+            <div v-if="currentScreen === 'welcome'" class="flex flex-col items-center justify-center min-h-[80vh]">
+                <div class="neo-box bg-white p-8 md:p-12 text-center relative overflow-hidden w-full">
+                    <div class="absolute top-0 left-0 w-full h-4 bg-[#FFE600] border-b-4 border-black border-dashed"></div>
+                    <div class="absolute bottom-0 left-0 w-full h-4 bg-[#FFE600] border-t-4 border-black border-dashed"></div>
+                    
+                    <h1 class="text-5xl md:text-7xl font-black mb-6 tracking-tight leading-tight">
+                        Jodus超商店長<br><span class="text-[#FF007F]">機率生存戰</span>
+                    </h1>
+                    
+                    <div class="text-left bg-gray-100 p-6 border-4 border-black rounded-xl mb-8 space-y-4 font-bold text-lg max-w-2xl mx-auto">
+                        <p>🏪 歡迎來到機率超商。總部每天會派發隨機情境給你。</p>
+                        <ul class="list-decimal list-inside space-y-2 ml-2 text-gray-700">
+                            <li><span class="text-blue-600">辨識分配：</span>依據情境判斷屬於哪種機率分配。猜錯罰錢！</li>
+                            <li><span class="text-blue-600">資源決策：</span>參考公式與財務成本，調整你的決策值。</li>
+                            <li><span class="text-blue-600">損益結算：</span>每天有 $1000 基礎營收。若淨利為負，店長扣血 (HP-1)。</li>
+                            <li class="bg-[#FFE600] px-2 py-1 inline-block border border-black transform -rotate-1"><span class="text-red-600 font-black">生存目標：</span>連續經營 {{ maxDays }} 天。若 HP 歸零或破產，直接開除！</li>
+                        </ul>
+                    </div>
+
+                    <div class="mb-8 max-w-sm mx-auto">
+                        <label class="block text-xl font-black mb-2 text-left">請輸入店長姓名：</label>
+                        <input type="text" v-model="playerName" placeholder="例如：王大明" 
+                               class="w-full neo-box p-4 text-2xl font-bold focus:outline-none focus:ring-4 focus:ring-[#00FFCC]">
+                    </div>
+                    
+                    <button @click="startGame" :disabled="!playerName.trim()" 
+                            class="neo-button bg-[#FF007F] text-white px-12 py-6 text-3xl w-full md:w-auto mx-auto disabled:opacity-50 disabled:cursor-not-allowed"
+                            :class="{ 'animate-pulse hover:animate-none': playerName.trim() }">
+                        簽署賣身契 (開始營業)
+                    </button>
+                </div>
+            </div>
+
+            <div v-else-if="currentScreen === 'playing'" class="w-full">
+                <!-- 頂部狀態列 -->
+                <div class="neo-box bg-white p-4 mb-8 flex flex-wrap justify-between items-center gap-4 sticky top-4 z-10">
+                    <div class="flex items-center gap-4 font-black text-2xl">
+                        <span class="bg-black text-[#00FFCC] px-3 py-1 rounded transform -rotate-2">DAY {{ dayCount }}</span>
+                        <span class="text-lg ml-2">{{ playerName }} 店長</span>
+                    </div>
+                    
+                    <div class="flex items-center gap-6">
+                        <div class="flex items-center gap-2 text-xl font-bold">
+                            <i data-lucide="coins" class="text-yellow-500"></i>
+                            <span :class="cash < 1000 ? 'text-red-600' : 'text-green-600'">${{ cash }}</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <i v-for="n in 5" :key="n" data-lucide="heart" 
+                               class="w-8 h-8" :class="getHeartColor(n)"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 錯誤懲罰 Modal -->
+                <div v-if="showErrorModal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+                    <div class="neo-box bg-red-500 p-8 max-w-md w-full text-center">
+                        <i data-lucide="alert-triangle" class="w-24 h-24 mx-auto text-[#FFE600] mb-4"></i>
+                        <h2 class="text-3xl font-black text-white mb-2 shadow-black drop-shadow-md">判斷錯誤！</h2>
+                        <p class="text-xl font-bold text-white mb-6">{{ errorMessage }}</p>
+                        <div class="bg-black text-[#FF007F] font-black text-2xl p-4 mb-6 transform rotate-2">
+                            營運資金 -${{ currentPenalty }}
+                        </div>
+                        <button @click="showErrorModal = false" class="neo-button bg-[#FFE600] hover:bg-yellow-400 px-8 py-4 text-xl w-full">
+                            支付罰金並重試
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 1: 辨識分配 -->
+                <div v-if="gameState === 'identify'" class="space-y-6">
+                    <div class="neo-box bg-[#FFE600] p-8 text-center relative overflow-hidden">
+                        <span class="absolute top-2 left-2 bg-black text-white text-xs font-bold px-2 py-1">STEP 1. 情境分析</span>
+                        <h2 class="text-2xl font-black mt-4 mb-4 leading-relaxed">{{ currentScenario?.story }}</h2>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <button v-for="dist in distributions" :key="dist.id" 
+                                @click="checkDistribution(dist.id)"
+                                class="neo-button bg-white hover:bg-[#00FFCC] p-6 text-xl font-bold text-left flex justify-between items-center group">
+                            {{ dist.name }}
+                            <i data-lucide="arrow-right" class="opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: 商業決策 -->
+                <div v-if="gameState === 'decision'" class="space-y-6">
+                    <!-- 公式與理論 -->
+                    <div class="neo-box bg-[#FF99FF] p-6 relative">
+                        <span class="absolute -top-4 -left-4 bg-black text-white px-3 py-1 font-bold text-sm transform -rotate-6">模型確認</span>
+                        <h3 class="font-black text-xl mb-2">{{ distributions.find(d => d.id === currentScenario.type).name }} 公式</h3>
+                        <p class="font-mono text-lg bg-white/70 p-2 rounded border-2 border-black">{{ currentScenario.formula }}</p>
+                    </div>
+
+                    <!-- 情境回顧與財務規則 (合併顯示) -->
+                    <div class="neo-box bg-white p-6 relative">
+                        <span class="absolute top-2 right-2 bg-[#FFE600] border-2 border-black px-2 py-1 font-black text-sm">Step 2. 商業決策</span>
+                        
+                        <div class="mb-6 pb-6 border-b-4 border-gray-200">
+                            <h3 class="text-gray-500 font-bold mb-2"><i data-lucide="book-open" class="inline w-5 h-5 mr-1"></i>情境回顧</h3>
+                            <p class="text-xl font-bold leading-relaxed">{{ currentScenario.story }}</p>
+                        </div>
+                        
+                        <div>
+                            <h3 class="text-gray-500 font-bold mb-2"><i data-lucide="calculator" class="inline w-5 h-5 mr-1"></i>狀況說明 (財務規則)</h3>
+                            <p class="text-lg font-bold text-gray-800">{{ currentScenario.ruleDesc }}</p>
+                        </div>
+                    </div>
+
+                    <!-- 決策滑桿 -->
+                    <div class="neo-box bg-[#00FFCC] p-8">
+                        <label class="block text-2xl font-black mb-4">{{ currentScenario.decisionLabel }}</label>
+                        <div class="flex items-center gap-6">
+                            <input type="range" :min="currentScenario.minX" :max="currentScenario.maxX" v-model.number="decisionX" 
+                                   class="w-full h-4 bg-white border-2 border-black rounded-lg appearance-none cursor-pointer">
+                            <span class="text-3xl font-black bg-white px-4 py-2 border-4 border-black">{{ decisionX }}</span>
+                        </div>
+                    </div>
+
+                    <button @click="simulateDay" class="neo-button bg-[#FF007F] text-white px-8 py-6 text-2xl w-full text-center flex justify-center items-center gap-2">
+                        <i data-lucide="play"></i> 模擬今天營業狀況！
+                    </button>
+                </div>
+
+                <!-- Step 3: 模擬結果 -->
+                <div v-if="gameState === 'result'" class="space-y-6">
+                    <div class="neo-box bg-white p-8 text-center">
+                        <h2 class="text-3xl font-black mb-6 border-b-4 border-black pb-4">日結算報表</h2>
+                        
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 text-lg font-bold">
+                            <div class="bg-white p-4 border-2 border-black">
+                                <div class="text-gray-500 text-sm">你的決策</div>
+                                <div class="text-2xl">{{ decisionX }}</div>
+                            </div>
+                            <div class="bg-[#FFE600] p-4 border-2 border-black">
+                                <div class="text-gray-800 text-sm">實際發生(亂數)</div>
+                                <div class="text-2xl">{{ simulationResult.D }}</div>
+                            </div>
+                            <div class="bg-[#00FFCC] p-4 border-2 border-black">
+                                <div class="text-gray-800 text-sm">營收/成本</div>
+                                <div class="text-xl text-green-700">+${{ simulationResult.revenue }}</div>
+                                <div class="text-xl text-red-600">-${{ simulationResult.cost }}</div>
+                            </div>
+                            <div class="bg-[#FF99FF] p-4 border-2 border-black">
+                                <div class="text-gray-800 text-sm">罰款/其他</div>
+                                <div class="text-2xl text-red-600">-${{ simulationResult.penalty }}</div>
+                            </div>
+                        </div>
+
+                        <div class="text-3xl font-black bg-black text-[#00FFCC] p-6 transform -rotate-1 shadow-[8px_8px_0_#FF007F]">
+                            當日淨利： 
+                            <span :class="simulationResult.net >= 0 ? 'text-[#00FFCC]' : 'text-[#FF007F]'">
+                                {{ simulationResult.net >= 0 ? '+' : '' }}${{ simulationResult.net }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- AI 督導短評 -->
+                    <div class="neo-box bg-[#6600FF] text-white p-6 relative">
+                        <div class="absolute -top-6 -left-4 bg-black text-white px-4 py-2 font-black border-2 border-white transform -rotate-6 flex items-center gap-2">
+                            <i data-lucide="bot"></i> AI 督導短評
+                        </div>
+                        
+                        <div v-if="isGeneratingAI" class="text-xl font-bold flex items-center gap-2 animate-pulse mt-4">
+                            <i data-lucide="loader-2" class="animate-spin"></i> 正在評估你的績效...
+                        </div>
+                        <div v-else class="text-xl font-bold leading-relaxed drop-shadow-[1px_1px_0_#000] mt-4">
+                            「{{ aiFeedback }}」
+                        </div>
+                    </div>
+
+                    <button @click="nextDay" class="neo-button bg-[#FFE600] p-6 text-2xl w-full">
+                        {{ health > 0 && cash >= 0 ? (dayCount >= maxDays ? '🎉 經營滿 7 天！領取最終成績單' : '打卡下班，迎接明天') : '查看解僱通知' }}
+                    </button>
+                </div>
+            </div>
+
+            <!-- 最終成績單 (Game Over / Victory 共通畫面) -->
+            <div v-else-if="currentScreen === 'gameover'" class="w-full pb-12">
+                <div id="printable-report" class="neo-box bg-white p-6 md:p-8 w-full text-center relative mt-4">
+                    
+                    <!-- 印章 -->
+                    <div v-if="isVictory" class="absolute top-4 right-4 border-4 border-green-500 text-green-500 font-black text-2xl px-4 py-2 transform rotate-12 rounded opacity-80">
+                        合格 / PASS
+                    </div>
+                    <div v-else class="absolute top-4 right-4 border-4 border-red-500 text-red-500 font-black text-2xl px-4 py-2 transform -rotate-12 rounded opacity-80">
+                        解僱 / FIRED
+                    </div>
+
+                    <h2 class="text-4xl md:text-5xl font-black mb-2" :class="isVictory ? 'text-green-600' : 'text-red-600'">
+                        {{ isVictory ? '🏆 經營合格證書' : '☠️ 總部解僱暨成績單' }}
+                    </h2>
+                    
+                    <div class="text-3xl font-black mt-4 mb-2 border-b-4 border-black inline-block pb-2">
+                        店長：{{ playerName }}
+                    </div>
+                    
+                    <div class="text-xl font-bold mb-6 mt-4 text-gray-600">
+                        {{ isVictory ? '恭喜撐過機率生存戰，成為真正的超商店長！' : '很遺憾，你的決策導致店鋪無法營運。' }}
+                    </div>
+                    
+                    <!-- 統計數據 -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 text-lg">
+                        <div class="bg-gray-100 p-4 border-2 border-black rounded font-black">
+                            <div class="text-gray-500 text-sm">存活天數</div>
+                            <div>{{ dayCount > maxDays ? maxDays : dayCount }} / {{ maxDays }} 天</div>
+                        </div>
+                        <div class="bg-gray-100 p-4 border-2 border-black rounded font-black">
+                            <div class="text-gray-500 text-sm">最終資金</div>
+                            <div :class="cash < 0 ? 'text-red-600' : 'text-green-600'">${{ cash }}</div>
+                        </div>
+                        <div class="bg-gray-100 p-4 border-2 border-black rounded font-black">
+                            <div class="text-gray-500 text-sm">剩餘 HP</div>
+                            <div>{{ health }} / 5</div>
+                        </div>
+                        <div class="bg-gray-100 p-4 border-2 border-black rounded font-black">
+                            <div class="text-gray-500 text-sm">判斷失誤</div>
+                            <div class="text-red-500">{{ totalMistakes }} 次</div>
+                        </div>
+                    </div>
+
+                    <!-- 歷史紀錄表 -->
+                    <div class="mb-8 overflow-x-auto">
+                        <table class="w-full border-collapse border-2 border-black text-center bg-white text-sm md:text-base">
+                            <thead>
+                                <tr class="bg-gray-200">
+                                    <th class="border-2 border-black p-2 w-16">天數</th>
+                                    <th class="border-2 border-black p-2">情境任務</th>
+                                    <th class="border-2 border-black p-2">你的決策 (X)</th>
+                                    <th class="border-2 border-black p-2">實際發生 (D)</th>
+                                    <th class="border-2 border-black p-2">當日淨利</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="record in history" :key="record.day">
+                                    <td class="border-2 border-black p-2 font-bold">Day {{ record.day }}</td>
+                                    <td class="border-2 border-black p-2 font-bold text-gray-700">{{ record.typeName }}</td>
+                                    <td class="border-2 border-black p-2">{{ record.decision }}</td>
+                                    <td class="border-2 border-black p-2">{{ record.demand }}</td>
+                                    <td class="border-2 border-black p-2 font-black" :class="record.net >= 0 ? 'text-green-600' : 'text-red-600'">
+                                        {{ record.net >= 0 ? '+' : '' }}${{ record.net }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- 總部短評 -->
+                    <div class="bg-white p-6 border-4 border-black rounded-lg mb-8 text-left shadow-[4px_4px_0_#000]">
+                        <h3 class="font-black text-xl mb-2 flex items-center gap-2"><i data-lucide="mail"></i> 總部人資信函</h3>
+                        <p class="font-bold text-gray-800 leading-relaxed text-lg whitespace-pre-wrap">{{ aiFeedback }}</p>
+                    </div>
+                    
+                    <div class="flex flex-col md:flex-row gap-4 justify-center no-print">
+                        <button @click="printReport" class="neo-button bg-[#00FFCC] px-8 py-4 text-xl flex items-center justify-center gap-2">
+                            <i data-lucide="printer"></i> 列印成績單
+                        </button>
+                        <button @click="resetGame" class="neo-button bg-[#FF99FF] px-8 py-4 text-xl flex items-center justify-center gap-2">
+                            <i data-lucide="rotate-ccw"></i> {{ isVictory ? '再次挑戰' : '重新應徵' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </transition>
+    </div>
+
+    <script>
+    const MathUtils = {
+        factorial: (n) => {
+            if (n === 0 || n === 1) return 1;
+            let res = 1;
+            for (let i = 2; i <= n; i++) res *= i;
+            return res;
+        },
+        combination: (n, k) => {
+            if (k < 0 || k > n) return 0;
+            return MathUtils.factorial(n) / (MathUtils.factorial(k) * MathUtils.factorial(n - k));
+        },
+        normalCDF: (x, mean, std) => {
+            let z = (x - mean) / std;
+            let t = 1 / (1 + 0.231641888 * Math.abs(z));
+            let d = 0.3989422804 * Math.exp(-z * z / 2);
+            let prob = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+            if (z > 0) prob = 1 - prob;
+            return prob;
+        }
+    };
+
+    const app = Vue.createApp({
+        data() {
+            return {
+                playerName: '', // 用戶輸入的店長姓名
+                currentScreen: 'welcome',
+                health: 5,
+                cash: 5000,
+                dayCount: 1,
+                maxDays: 7,
+                isVictory: false,
+                history: [], 
+                isShaking: false,
+                
+                scenarioDeck: [], 
+                
+                gameState: 'identify', 
+                currentScenario: null,
+                decisionX: 0,
+                simulationResult: { D: 0, cost: 0, revenue: 0, penalty: 0, net: 0 },
+                
+                showErrorModal: false,
+                errorMessage: '',
+                mistakeCount: 0,
+                totalMistakes: 0, 
+                currentPenalty: 200, 
+                
+                isGeneratingAI: false,
+                aiFeedback: '',
+                
+                distributions: [
+                    { id: 'binomial', name: '二項分配 (Binomial)' },
+                    { id: 'hypergeometric', name: '超幾何分配 (Hypergeometric)' },
+                    { id: 'poisson', name: 'Poisson 分配' },
+                    { id: 'normal', name: '常態分配 (Normal)' },
+                    { id: 'geometric', name: '幾何分配 (Geometric)' },
+                    { id: 'uniform', name: '均勻分配 (Uniform)' }
+                ]
+            };
+        },
+        watch: {
+            health(newVal) { if (newVal <= 0 && this.currentScreen === 'playing') setTimeout(() => this.triggerGameOver(), 500); },
+            cash(newVal) { if (newVal < 0 && this.currentScreen === 'playing') setTimeout(() => this.triggerGameOver(), 500); }
+        },
+        mounted() {
+            lucide.createIcons();
+        },
+        methods: {
+            getHeartColor(n) { return n <= this.health ? 'text-red-500 fill-red-500' : 'text-gray-400 fill-gray-400'; },
+            triggerShake() { this.isShaking = true; setTimeout(() => { this.isShaking = false; }, 500); },
+            
+            startGame() {
+                this.health = 5;
+                this.cash = 5000;
+                this.dayCount = 1;
+                this.isVictory = false;
+                this.history = [];
+                this.totalMistakes = 0;
+                this.currentScreen = 'playing';
+
+                // 建立 7 天的劇本牌組 (6種分配必出一次 + 1種隨機)
+                const baseTypes = ['binomial', 'hypergeometric', 'poisson', 'normal', 'geometric', 'uniform'];
+                const randomExtra = baseTypes[Math.floor(Math.random() * baseTypes.length)];
+                let deck = [...baseTypes, randomExtra];
+                
+                for (let i = deck.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [deck[i], deck[j]] = [deck[j], deck[i]];
+                }
+                this.scenarioDeck = deck;
+
+                this.generateScenario();
+            },
+            resetGame() {
+                this.currentScreen = 'welcome';
+                // 保留 playerName，方便他們直接重新開始
+            },
+            printReport() {
+                // 為了確保列印時網頁標題是學生的名字
+                const originalTitle = document.title;
+                document.title = `經營成績單_${this.playerName}`;
+                window.print();
+                document.title = originalTitle;
+            },
+
+            generateScenario() {
+                this.gameState = 'identify';
+                this.showErrorModal = false;
+                this.mistakeCount = 0;
+                
+                const type = this.scenarioDeck.pop(); 
+                
+                let scenario = {};
+
+                if (type === 'binomial') {
+                    const p = (Math.random() * 0.3 + 0.2).toFixed(2);
+                    const n = Math.floor(Math.random() * 10) + 10;
+                    scenario = {
+                        type, p: parseFloat(p), n,
+                        story: `早上尖峰時刻，來客點現做咖啡的機率是 ${p}。預計接下來會連續進來 ${n} 位客人，其中點現做咖啡的總人數服從什麼機率分配？`,
+                        ruleDesc: `每多派一位店員去吧台支援 (X)，人力成本增加 $150。若實際點咖啡人數 (D) 大於支援人數，每少一人引發客訴罰款 $300。`,
+                        formula: `P(X=x) = C(n,x) * p^x * (1-p)^(n-x)`,
+                        decisionLabel: `決定派去吧台支援的店員人數 (0 ~ ${n}):`,
+                        minX: 0, maxX: n
+                    };
+                } else if (type === 'hypergeometric') {
+                    const N = 20;
+                    const S = Math.floor(Math.random() * 4) + 2;
+                    const n = 8;
+                    scenario = {
+                        type, N, S, n,
+                        story: `架上有 ${N} 個御飯糰，其中有 ${S} 個其實已經過期未挑出。這時某個辦公室團購，隨機拿了 ${n} 個結帳。這些御飯糰中包含過期御飯糰的數量服從什麼機率分配？`,
+                        ruleDesc: `你可以設定「加強防線」次數 (X)，每次成本 $200 (拖延結帳時間)。若實際買到的過期數量 (D) 大於防線，每個過期品賠償 $1500！`,
+                        formula: `P(X=x) = [C(S,x) * C(N-S, n-x)] / C(N,n)`,
+                        decisionLabel: `設定結帳前的過期品檢查防線數 (0 ~ ${S}):`,
+                        minX: 0, maxX: S
+                    };
+                } else if (type === 'poisson') {
+                    const lambda = Math.floor(Math.random() * 3) + 2; 
+                    scenario = {
+                        type, lambda,
+                        story: `大夜班時段，這間店平均每小時會遇到 ${lambda} 名醉漢或奧客來鬧事。來鬧事的人數符合什麼機率分配？`,
+                        ruleDesc: `花錢請大夜保全 (X)，每位成本 $800。若實際鬧事人數 (D) 大於保全數，每多一人店舖損失 (偷竊/破壞) 高達 $2000。`,
+                        formula: `P(X=x) = (e^-λ * λ^x) / x!`,
+                        decisionLabel: `決定聘請的大夜保全人數 (0 ~ 10):`,
+                        minX: 0, maxX: 10
+                    };
+                } else if (type === 'normal') {
+                    const mean = Math.floor(Math.random() * 30) + 70;
+                    const std = Math.floor(Math.random() * 5) + 3;
+                    scenario = {
+                        type, mean, std,
+                        story: `某熱門飲料平均每日銷量 ${mean} 瓶，標準差 ${std} 瓶。銷售量的機率分配是？`,
+                        ruleDesc: `決定今日進貨量 (X)。每進一瓶成本 $20，賣出一瓶賺 $50 (淨利$30)。若需求 (D) 大於進貨，會少賺錢；若進貨大於需求，賣不完的全部報廢 (每瓶虧$20)。`,
+                        formula: `X ~ N(μ, σ²)`,
+                        decisionLabel: `決定熱門飲料進貨量 (${mean-15} ~ ${mean+15}):`,
+                        minX: mean - 15, maxX: mean + 15
+                    };
+                } else if (type === 'geometric') {
+                    const p = (Math.random() * 0.15 + 0.1).toFixed(2); 
+                    scenario = {
+                        type, p: parseFloat(p),
+                        story: `網購找件地獄：包裹堆積如山。店員每次隨機翻找，能找到客人「正確包裹」的機率只有 ${p}。在第幾次才找到正確包裹的機率分配是？`,
+                        ruleDesc: `決定店員最多找幾次 (X) 就放棄。找一次人力成本 $50。若實際所需次數 (D) 超過你的停損點，包裹算遺失，直接賠償客人 $1000。`,
+                        formula: `P(X=x) = (1-p)^(x-1) * p`,
+                        decisionLabel: `設定尋找包裹的停損次數 (1 ~ 15):`,
+                        minX: 1, maxX: 15
+                    };
+                } else if (type === 'uniform') {
+                    scenario = {
+                        type,
+                        story: `物流夜配守候：物流車通常在 02:00 到 03:00 (共 60 分鐘) 之間的任何一分鐘隨機抵達，機率相等。物流車在 02:00 過後實際抵達的時間符合什麼機率分配？`,
+                        ruleDesc: `決定店長要留守等待的分鐘數 (X)。每留守 1 分鐘加班費 $10。若物流車抵達時間 (D) 超過留守時間，錯過收貨被總部重罰 $3000。`,
+                        formula: `f(x) = 1 / (b - a)`,
+                        decisionLabel: `設定留守等待的分鐘數 (0 ~ 60):`,
+                        minX: 0, maxX: 60
+                    };
+                }
+                
+                this.currentScenario = scenario;
+                this.decisionX = scenario.minX + Math.floor((scenario.maxX - scenario.minX)/2);
+                setTimeout(() => { lucide.createIcons(); }, 10);
+            },
+
+            checkDistribution(selectedId) {
+                if (selectedId === this.currentScenario.type) {
+                    this.gameState = 'decision';
+                    setTimeout(() => { lucide.createIcons(); }, 10); 
+                } else {
+                    this.totalMistakes++; 
+                    this.currentPenalty = 200 * Math.pow(2, this.mistakeCount);
+                    this.triggerShake();
+                    this.errorMessage = `這不是 ${this.distributions.find(d=>d.id===selectedId).name}！請重新回想上課內容！`;
+                    this.showErrorModal = true;
+                    this.cash -= this.currentPenalty;
+                    this.mistakeCount++;
+                }
+            },
+
+            simulateDay() {
+                const s = this.currentScenario;
+                const x = this.decisionX;
+                let D = 0;
+                let cost = 0, revenue = 0, penalty = 0;
+                const type = s.type;
+
+                // 產生真實亂數與結算邏輯
+                if (type === 'binomial') {
+                    for(let i=0; i<s.n; i++) if(Math.random() < s.p) D++;
+                    cost = x * 150;
+                    if (D > x) penalty = (D - x) * 300;
+                } else if (type === 'hypergeometric') {
+                    let pool = Array(s.N).fill(0).fill(1, 0, s.S);
+                    for(let i=0; i<s.n; i++) {
+                        let idx = Math.floor(Math.random() * pool.length);
+                        D += pool.splice(idx, 1)[0];
+                    }
+                    cost = x * 200;
+                    if (D > x) penalty = (D - x) * 1500;
+                } else if (type === 'poisson') {
+                    let L = Math.exp(-s.lambda), p = 1, k = 0;
+                    do { k++; p *= Math.random(); } while (p > L);
+                    D = k - 1;
+                    cost = x * 800; // 回復到 800
+                    if (D > x) penalty = (D - x) * 2000; // 回復到 2000
+                } else if (type === 'normal') {
+                    let u1 = Math.random(), u2 = Math.random();
+                    let z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+                    D = Math.round(z0 * s.std + s.mean);
+                    if (D < 0) D = 0;
+                    cost = x * 20; 
+                    let sold = Math.min(x, D);
+                    revenue = sold * 50; 
+                } else if (type === 'geometric') {
+                    D = 1;
+                    while (Math.random() > s.p && D < 20) { D++; }
+                    cost = x * 50;
+                    if (D > x) penalty = 1000;
+                } else if (type === 'uniform') {
+                    D = Math.floor(Math.random() * 61); 
+                    cost = x * 10;
+                    if (D > x) penalty = 3000;
+                }
+
+                let net = 1000 + revenue - cost - penalty;
+                this.simulationResult = { D, cost, revenue, penalty, net };
+                
+                const distName = this.distributions.find(d => d.id === type).name;
+                this.history.push({
+                    day: this.dayCount,
+                    typeName: distName,
+                    decision: x,
+                    demand: D,
+                    net: net
+                });
+
+                this.cash += net;
+                if (net < 0) {
+                    this.health -= 1;
+                    this.triggerShake();
+                }
+
+                this.gameState = 'result';
+                this.generateAIFeedback(x, D, net, type);
+                setTimeout(() => { lucide.createIcons(); }, 10);
+            },
+
+            nextDay() {
+                if (this.health > 0 && this.cash >= 0) {
+                    if (this.dayCount >= this.maxDays) {
+                        this.triggerVictory();
+                    } else {
+                        this.dayCount++;
+                        this.generateScenario();
+                    }
+                } else {
+                    this.triggerGameOver();
+                }
+            },
+            
+            triggerVictory() {
+                this.isVictory = true;
+                this.currentScreen = 'gameover'; 
+                this.generateAIVictoryLetter();
+                setTimeout(() => { lucide.createIcons(); }, 10);
+            },
+            
+            triggerGameOver() {
+                this.isVictory = false;
+                this.currentScreen = 'gameover';
+                this.generateAIGameOverLetter();
+                setTimeout(() => { lucide.createIcons(); }, 10);
+            },
+
+            generateAIFeedback(x, D, net, type) {
+                this.isGeneratingAI = true;
+                let feedback = "";
+                
+                setTimeout(() => {
+                    if (type === 'normal') {
+                        // 常態分配是「進貨與銷售」邏輯
+                        if (x < D) {
+                            feedback = `缺貨了！實際需求高達 ${D}，你卻只準備 ${x}。白白流失了潛在業績，顧客滿意度也跟著下降！`;
+                        } else if (x - D >= 5) {
+                            feedback = `太貪心了！進貨 ${x}，需求才 ${D}。賣不掉的報廢品多到可以餵豬，這嚴重吃掉了你的利潤！`;
+                        } else {
+                            feedback = `表現不錯！進貨 ${x}，需求 ${D}。在服務水準與報廢成本之間取得了很好的平衡。`;
+                        }
+                    } else {
+                        // 其他分配是「風險防禦與成本控管」邏輯
+                        if (x < D) {
+                            feedback = `風險評估完全失敗！實際發生了 ${D} 次狀況，你卻只防備了 ${x}。省小錢賠大錢，後續的鉅額罰款直接讓店裡大失血！`;
+                        } else if (x === D) {
+                            feedback = `神預測！決策值與實際狀況完全吻合，一分錢都沒浪費，完美的防禦！總部對你刮目相看。`;
+                        } else if (x - D >= 4 && type !== 'geometric' && type !== 'uniform') {
+                            feedback = `過度防禦！你準備了 ${x} 份資源，結果才發生 ${D} 次狀況。冗員跟無效的保險成本正在侵蝕你的利潤！`;
+                        } else {
+                            feedback = `安全下莊！雖然多付了一點防禦成本，但成功擋下了潛在的災難性罰款。這就是買保險的概念。`;
+                        }
+                    }
+
+                    // 針對 Poisson 等防禦成本極高，導致雖做好決策卻依然虧錢的情況，給予安慰與肯定
+                    if (net < 0 && x >= D && (x - D < 4) && type !== 'normal') {
+                        feedback += ` (註：本次營運雖帳面虧損，但主要是必要的風險防禦成本，你的決策成功阻止了更大的破產危機發生。)`;
+                    }
+
+                    this.aiFeedback = feedback;
+                    this.isGeneratingAI = false;
+                }, 800);
+            },
+            generateAIGameOverLetter() {
+                const feedback = `【總部解僱通知】\n看來你的好運到頭了。只撐了 ${this.dayCount > this.maxDays ? this.maxDays : this.dayCount} 天還是把店搞垮，證明你對機率分配與成本控管一竅不通！連續的決策失誤已經嚴重影響總部財報，請立刻交出店門鑰匙，你的薪水將全數扣抵賠償金，明天不用來了！`;
+                this.isGeneratingAI = true;
+                setTimeout(() => {
+                    this.aiFeedback = feedback;
+                    this.isGeneratingAI = false;
+                }, 800);
+            },
+
+            generateAIVictoryLetter() {
+                const feedback = `【總部晉升通知】\n令人驚訝！你居然撐過了完整的 ${this.maxDays} 天機率風暴，並且沒有讓店鋪倒閉。最終結餘高達 $${this.cash}。\n\n你展現了優秀的風險控管能力與統計直覺。總部決定正式頒發合格證書給你，準備迎接下週更殘酷的實體店面挑戰吧！`;
+                this.isGeneratingAI = true;
+                setTimeout(() => {
+                    this.aiFeedback = feedback;
+                    this.isGeneratingAI = false;
+                }, 800);
+            }
+        }
+    });
+
+    app.mount('#app');
+    </script>
+</body>
+</html>
